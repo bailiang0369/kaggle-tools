@@ -107,18 +107,19 @@ def main():
               [_repo_url(x) for x in a.repos.split(",") if x.strip()],
               env, gpu=a.gpu)
     print(f"[stage] {d}")
-    if a.no_push:
-        return
-    r = subprocess.run(["kaggle", "kernels", "push", "-p", d],
-                       capture_output=True, text=True, encoding="utf-8", errors="replace")
-    print((r.stdout or "").strip())
-    if r.returncode != 0:
-        print((r.stderr or "").strip())
-        raise SystemExit(1)
-    if not a.no_wait:
-        ok = _poll(a.slug)
-        if not ok:
-            print("[!] kernel 运行出错，详见 logs")
+    if not a.no_push:
+        r = subprocess.run(["kaggle", "kernels", "push", "-p", d],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+        print((r.stdout or "").strip())
+        if r.returncode != 0:
+            print((r.stderr or "").strip())
+            raise SystemExit(1)
+        if not a.no_wait:
+            ok = _poll(a.slug)
+            if not ok:
+                print("[!] kernel 运行出错，详见 logs")
+    else:
+        print("[no-push] 只生成 kernel 目录，跳过推送/等待")
     if not a.no_logs:
         out = subprocess.run(["kaggle", "kernels", "logs", a.slug],
                              capture_output=True, encoding="utf-8", errors="replace").stdout
