@@ -122,7 +122,10 @@ def main():
     if not a.no_logs:
         out = subprocess.run(["kaggle", "kernels", "logs", a.slug],
                              capture_output=True, encoding="utf-8", errors="replace").stdout
-        sys.stdout.write(_decode_logs(out or "") + "\n")
+        text = _decode_logs(out or "")
+        # Windows 控制台常是 GBK：不能编码的字符替换掉，别让日志打印崩掉主流程
+        enc = sys.stdout.encoding or "utf-8"
+        sys.stdout.write(text.encode(enc, errors="replace").decode(enc, errors="replace") + "\n")
 
 
 if __name__ == "__main__":
