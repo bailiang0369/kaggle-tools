@@ -31,6 +31,23 @@ def _repo_url(r: str) -> tuple[str, str]:
     return f"https://github.com/{DEFAULT_OWNER}/{r}", name
 
 
+def _auth(url: str) -> str:
+    """私有仓库：把 PAT 拼进 https URL（env GH_TOKEN / GITHUB_TOKEN）。
+
+    没有 token 时原样返回，公开仓库照常匿名 clone。日志里只打脱敏 URL。
+    """
+    tok = (os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or "").strip()
+    if tok and url.startswith("https://github.com/"):
+        return url.replace("https://", f"https://x-access-token:{tok}@", 1)
+    return url
+
+
+def _mask(url: str) -> str:
+    """隐去 URL 里的 token，用于日志。"""
+    import re
+    return re.sub(r"//[^/@]+@", "//***@", url)
+
+
 def _notify(ok: bool, err: str | None) -> None:
     """完成通知：ntfy.sh 公开 topic（非凭证）。失败不影响主流程。"""
     try:
@@ -62,9 +79,18 @@ def main() -> None:
             url, name = _repo_url(r)
             d = os.path.join(ROOT_BASE, name)
             if not os.path.exists(d):
-                subprocess.run(["git", "clone", "--depth=1", url, d], check=True)
+                print(f"[boot] clone {_mask(url)} -> {d}", flush=True)
+                subprocess.run(["git", "clone", "--depth=1", _auth(url), d], check=True)
+                # token 会写进 .git/config 的 remote，清掉避免落到 kernel output
+                subprocess.run(["git", "-C", d, "remote", "set-url", "origin", url],
+                               check=False)
             else:
+                # 复用已有 clone：remote 已被还原成裸 URL，pull 前临时带上 token
+                subprocess.run(["git", "-C", d, "remote", "set-url", "origin",
+                                _auth(url)], check=False)
                 subprocess.run(["git", "-C", d, "pull", "--depth=1"], check=True)
+                subprocess.run(["git", "-C", d, "remote", "set-url", "origin", url],
+                               check=False)
             paths.append(d)
         if root is None:
             root = paths[0]
